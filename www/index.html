@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>NadaFlap</title>
+<style>
+:root{--ink:#1b2a4a;--sun:#ffd23f;--mint:#35d6a0;--coral:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%}
+body{background:linear-gradient(#7fd6f5,#c9f0ff 60%,#fff6d6) fixed;color:var(--ink);font:700 16px ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;padding:max(env(safe-area-inset-top),14px) 14px 28px;max-width:520px;margin-inline:auto}
+h1{font-size:46px;line-height:1;margin:6px 0 4px;text-shadow:0 4px 0 #fff}
+.sub{font-weight:600;opacity:.75;margin:0 0 16px}
+.card{background:#fff;border:3px solid var(--ink);border-radius:20px;padding:14px;margin-bottom:14px;box-shadow:0 5px 0 var(--ink)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row+.row,.card b+.row{margin-top:10px}
+button,select{font:inherit;color:var(--ink);border:3px solid var(--ink);border-radius:14px;padding:11px 14px;background:#fff}
+button{box-shadow:0 4px 0 var(--ink)}
+button:active{transform:translateY(4px);box-shadow:none}
+.src{flex:1;min-width:96px;background:#fff3b0}
+.big{width:100%;font-size:28px;padding:16px;background:var(--coral);color:#fff;text-shadow:0 2px 0 var(--ink)}
+button:disabled{opacity:.45;filter:grayscale(1)}
+label{display:flex;gap:8px;align-items:center;flex:1 1 190px;font-size:14px}
+input[type=range]{flex:1;accent-color:var(--coral)}
+#st{margin-top:10px;font-size:14px;font-weight:600}
+.ov{position:fixed;inset:0;display:none}
+.ov.on{display:block}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+#top{position:absolute;left:14px;right:14px;top:max(env(safe-area-inset-top),14px);display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+#sc,#cb{font-size:40px;color:#fff;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill}
+#cb{flex:1;font-size:28px}
+#top button{padding:8px 14px;background:#fff}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:max(env(safe-area-inset-bottom),26px);background:#fff;border:3px solid var(--ink);border-radius:30px;padding:10px 22px;font-size:22px;white-space:nowrap;box-shadow:0 4px 0 var(--ink)}
+#res{background:#1b2a4acc;padding:20px}
+#res.on{display:flex;align-items:center;justify-content:center}
+#rc{width:100%;max-width:440px;text-align:center;max-height:92vh;overflow:auto}
+#rc h2{margin:0}
+#stars{font-size:48px;color:var(--sun);-webkit-text-stroke:2px var(--ink)}
+#rs{font-size:60px}
+audio{width:100%;margin:12px 0}
+#rc .row{justify-content:center}
+</style></head><body>
+<h1>NadaFlap 🐤</h1>
+<p class="sub">Nyanyi biar burungnya lewat celah. Nadanya ikut suaramu!</p>
+<div class="card"><b>1. Pilih melodi</b>
+  <div class="row"><button class="src" id="demo">🎵 Lagu demo</button><button class="src" id="up">📁 Upload</button><button class="src" id="rec">⏺ Rekam referensi</button><button class="src" id="inst">🎹 Instrumental</button></div>
+  <input type="file" id="ifile" accept="audio/*" hidden><div id="ist" style="font-size:14px;font-weight:600;margin-top:6px"></div>
+  <input type="file" id="file" accept="audio/*" hidden>
+  <div id="st">Pilih sumber melodi dulu.</div></div>
+<div class="card"><b>2. Atur sesuai suaramu</b>
+  <div class="row"><label>Suara <select id="voice"><option value="50">Cowok</option><option value="60">Cewek</option></select></label>
+  <label>Geser nada <input type="range" id="tr" min="-24" max="24" step="1" value="0"><b id="trv">0</b></label></div>
+  <div class="row"><label>Toleransi <input type="range" id="tol" min="1" max="4" step="0.5" value="2"><b id="tolv">±2</b></label>
+  <label><input type="checkbox" id="guide" checked> Nada pemandu (pakai headset)</label></div>
+  <div class="row"><label>Autotune <input type="range" id="tune" min="0" max="100" value="100"><b id="tunev">100%</b></label></div></div>
+<button class="big" id="start" disabled>MAIN! 🎤</button>
+
+<div class="ov" id="play"><canvas id="cv"></canvas>
+  <div id="top"><div id="sc">0%</div><div id="cb"></div><button id="x">✕</button></div>
+  <div id="hint"></div></div>
+<div class="ov" id="res"><div class="card" id="rc">
+  <h2>Selesai!</h2><div id="stars"></div><div id="rs"></div><div id="best"></div>
+  <div id="busy"></div>
+  <div class="row"><label style="flex:0 0 auto"><input type="radio" name="ver" value="tune" checked> Autotune</label><label style="flex:0 0 auto"><input type="radio" name="ver" value="raw"> Suara asli</label></div>
+  <label>Sinkron vokal <input type="range" id="lag" min="0" max="400" value="100"><b id="lagv">100ms</b></label>
+  <audio id="au" controls></audio>
+  <div class="row"><button id="save">💾 Simpan rekaman</button><button id="again">Main lagi</button><button id="home">Beranda</button></div></div></div>
+<script>
+const $=id=>document.getElementById(id), cv=$('cv'), c2=cv.getContext('2d');
+let LO=36,HI=84;const HOP=.04, NS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const m2n=m=>NS[((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
+const f2m=f=>69+12*Math.log2(f/440);
+let contour=[], ctx, G=null;
+
+// ---- Deteksi pitch (autocorrelation ternormalisasi) ----
+function detect(x,sr){
+  const d=Math.max(1,Math.round(sr/11025)), n=Math.floor(x.length/d), y=new Float32Array(n); let e=0;
+  for(let i=0;i<n;i++){let s=0;for(let k=0;k<d;k++)s+=x[i*d+k];y[i]=s/d;e+=y[i]*y[i]}
+  if(Math.sqrt(e/n)<.008)return 0;
+  const r=sr/d, minL=Math.floor(r/700), maxL=Math.min(Math.floor(r/70),n>>1), c=new Float32Array(maxL+2); let best=0;
+  for(let L=minL;L<=maxL;L++){let a=0,b=0,p=0;
+    for(let i=0;i<n-L;i++){a+=y[i]*y[i+L];b+=y[i]*y[i];p+=y[i+L]*y[i+L]}
+    c[L]=a/Math.sqrt(b*p+1e-9); if(c[L]>best)best=c[L]}
+  if(best<.6)return 0;
+  for(let L=minL+1;L<maxL;L++) if(c[L]>=best*.9&&c[L]>=c[L-1]&&c[L]>=c[L+1]){
+    const den=c[L-1]-2*c[L]+c[L+1], sh=den?.5*(c[L-1]-c[L+1])/den:0; return r/(L+sh)}
+  return 0;
+}
+
+// ---- Sumber melodi ----
+async function analyze(buf){
+  const x=buf.getChannelData(0), sr=buf.sampleRate, W=2048, h=Math.round(HOP*sr);
+  const N=Math.min(Math.floor((x.length-W)/h), Math.floor(120/HOP)), out=[];
+  for(let i=0;i<N;i++){
+    const f=detect(x.subarray(i*h,i*h+W),sr); out.push(f?f2m(f):null);
+    if(i%150==0){$('st').textContent='Menganalisis '+Math.round(i/N*100)+'%';await new Promise(r=>setTimeout(r))}
+  }
+  contour=out.map((v,i)=>{if(v==null)return null;const w=[];
+    for(let k=-2;k<=2;k++){const u=out[i+k];if(u!=null)w.push(u)}
+    w.sort((a,b)=>a-b);return w[w.length>>1]});
+  ready();
+}
+function demo(){
+  const s=[[60,1],[60,1],[67,1],[67,1],[69,1],[69,1],[67,2],[65,1],[65,1],[64,1],[64,1],[62,1],[62,1],[60,2]];
+  contour=[];
+  for(const [m,b] of s){const n=Math.round(b*.6/HOP);for(let i=0;i<n;i++)contour.push(i<n-2?m:null)}
+  ready();
+}
+function autoTr(){
+  const v=contour.filter(x=>x!=null).sort((a,b)=>a-b); if(!v.length)return false;
+  $('tr').value=Math.round((+$('voice').value-v[v.length>>1])/12)*12; $('trv').textContent=$('tr').value; return true;
+}
+function ready(){
+  if(!autoTr()){$('st').textContent='Tidak ada nada terdeteksi. Coba audio yang lebih jelas (vokal solo).';return}
+  $('st').textContent='Siap! Melodi '+Math.round(contour.length*HOP)+' detik.'; $('start').disabled=false;
+}
+async function load(ab){
+  try{ctx=ctx||new AudioContext(); await analyze(await ctx.decodeAudioData(ab))}
+  catch(e){$('st').textContent='Gagal baca audio: '+e.message}
+}
+let rec,chunks;
+$('rec').onclick=async()=>{
+  if(rec&&rec.state=='recording'){rec.stop();return}
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:true});
+    rec=new MediaRecorder(s); chunks=[]; rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=async()=>{s.getTracks().forEach(t=>t.stop());$('rec').textContent='⏺ Rekam referensi';load(await new Blob(chunks).arrayBuffer())};
+    rec.start(); $('rec').textContent='⏹ Stop rekam';
+  }catch(e){$('st').textContent='Mic ditolak: '+e.message}
+};
+$('up').onclick=()=>$('file').click();
+$('file').onchange=e=>e.target.files[0]&&e.target.files[0].arrayBuffer().then(load);
+$('demo').onclick=demo;
+$('voice').onchange=autoTr;
+$('tr').oninput=()=>$('trv').textContent=$('tr').value;
+$('tol').oninput=()=>$('tolv').textContent='±'+$('tol').value;
+
+// ---- Game ----
+const fit=()=>{const d=devicePixelRatio||1;cv.width=innerWidth*d;cv.height=innerHeight*d;c2.setTransform(d,0,0,d,0,0)};
+addEventListener('resize',fit);
+let last=null,inst=null;
+async function start(){
+  ctx=ctx||new AudioContext(); await ctx.resume();
+  let ms; try{ms=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}
+  catch(e){$('st').textContent='Mic ditolak: '+e.message;return}
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
+  const an=ctx.createAnalyser(); an.fftSize=2048; ctx.createMediaStreamSource(ms).connect(an);
+  const tr=+$('tr').value, T0=ctx.currentTime+2, v=contour.filter(m=>m!=null).map(m=>m+tr);
+  LO=Math.min(...v)-4; HI=Math.max(...v)+4; if(HI-LO<20){const c=(HI+LO)/2;LO=c-10;HI=c+10}
+  let osc=null;
+  if($('guide').checked){
+    osc=ctx.createOscillator(); const g=ctx.createGain(); g.gain.value=0; osc.connect(g).connect(ctx.destination);
+    contour.forEach((m,i)=>{const t=T0+i*HOP;
+      if(m==null)g.gain.setValueAtTime(0,t);
+      else{g.gain.setValueAtTime(.15,t);osc.frequency.setValueAtTime(440*2**((m+tr-69)/12),t)}});
+    osc.start(); osc.stop(T0+contour.length*HOP+.1);
+  }
+  let isrc=null; if(inst){isrc=ctx.createBufferSource();isrc.buffer=inst;const ig=ctx.createGain();ig.gain.value=.8;isrc.connect(ig).connect(ctx.destination);isrc.start(T0)}
+  // rekam HANYA stream mic (nada pemandu & instrumental tidak ikut)
+  const mr=new MediaRecorder(ms), ch=[]; mr.ondataavailable=e=>ch.push(e.data);
+  G={ms,an,osc,isrc,mr,ch,tr,T0,buf:new Float32Array(2048),bird:(LO+HI)/2,vy:0,hit:0,tot:0,combo:0,fx:[],raf:0};
+  G.rt=setTimeout(()=>{try{mr.start()}catch(e){}},2000);
+  fit(); $('play').classList.add('on'); loop();
+}
+function stop(show){
+  const g=G; if(!g)return; G=null; cancelAnimationFrame(g.raf); clearTimeout(g.rt);
+  try{g.osc&&g.osc.stop()}catch(e){} try{g.isrc&&g.isrc.stop()}catch(e){}
+  const pct=g.tot?Math.round(g.hit/g.tot*100):0;
+  const end=()=>{
+    g.ms.getTracks().forEach(t=>t.stop()); $('play').classList.remove('on');
+    if(!show)return;
+    const blob=new Blob(g.ch,{type:g.mr.mimeType||'audio/webm'}); last={blob};
+    $('au').style.display='none';$('save').style.display='none';process(blob,g.tr);
+    const n=pct>=85?3:pct>=65?2:pct>=40?1:0; $('stars').textContent='★'.repeat(n)+'☆'.repeat(3-n); $('rs').textContent=pct+'%';
+    let b=pct; try{b=Math.max(+localStorage.nf_best||0,pct);localStorage.nf_best=b}catch(e){}
+    $('best').textContent='Rekor: '+b+'%'; $('res').classList.add('on');
+  };
+  if(g.mr.state=='recording'){g.mr.onstop=end;g.mr.stop()}else end();
+}
+$('start').onclick=start; $('x').onclick=()=>stop(false);
+$('again').onclick=()=>{$('res').classList.remove('on');start()};
+$('home').onclick=()=>$('res').classList.remove('on');
+$('save').onclick=async()=>{
+  const b=last.blob, ext=b.type.includes('wav')?'wav':b.type.includes('mp4')?'m4a':b.type.includes('ogg')?'ogg':'webm', name='nyanyi-'+Date.now()+'.'+ext, C=window.Capacitor;
+  try{
+    if(C&&C.isNativePlatform&&C.isNativePlatform()){
+      const data=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)});
+      const {Filesystem,Share}=C.Plugins; if(!Filesystem||!Share)throw new Error('plugin belum terpasang');
+      const w=await Filesystem.writeFile({path:name,data,directory:'CACHE'});
+      await Share.share({title:'Rekaman nyanyiku',url:w.uri});
+    }else{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click()}
+  }catch(e){alert('Gagal simpan: '+e.message)}
+};
+
+function loop(){
+  const g=G; if(!g)return;
+  const W=innerWidth,H=innerHeight,t=ctx.currentTime-g.T0,i=Math.floor(t/HOP),tol=+$('tol').value;
+  g.an.getFloatTimeDomainData(g.buf);
+  const f=detect(g.buf,ctx.sampleRate), cur=f?f2m(f):null, pb=g.bird;
+  g.bird=cur!=null?pb+(Math.max(LO,Math.min(HI,cur))-pb)*.5:Math.max(LO,pb-.12); g.vy=g.bird-pb;
+  const tgt=contour[i]!=null?contour[i]+g.tr:null; let on=false;
+  if(t>=0&&tgt!=null){g.tot++; if(cur!=null&&Math.abs(cur-tgt)<=tol){g.hit++;g.combo++;on=true}else g.combo=0}
+  const y=m=>H-(m-LO)/(HI-LO)*H, bx=W*.28, pps=Math.max(130,W*.4), ph=tol*2/(HI-LO)*H, cw=HOP*pps+1;
+  const gr=c2.createLinearGradient(0,0,0,H); gr.addColorStop(0,'#7fd6f5'); gr.addColorStop(1,'#e3f8ff'); c2.fillStyle=gr; c2.fillRect(0,0,W,H);
+  c2.fillStyle='#ffffffd0';
+  for(let k=0;k<5;k++){const cx=((k*W*.5-t*20)%(W*2.2)+W*2.2)%(W*2.2)-W*.3, cy=H*(.1+.15*((k*3)%5)/2);
+    [[0,0,34],[34,8,26],[-34,10,24]].forEach(([a,b,r])=>{c2.beginPath();c2.arc(cx+a,cy+b,r,0,7);c2.fill()})}
+  for(let k=Math.floor(t/HOP-bx/pps/HOP);k<=Math.ceil(t/HOP+(W-bx)/pps/HOP);k++){
+    const m=contour[k]; if(m==null)continue;
+    const px=bx+(k*HOP-t)*pps, gt=y(m+g.tr)-ph/2, gb=gt+ph;
+    c2.fillStyle=on&&Math.abs(k-i)<3?'#a6ffd9':'#35d6a0'; c2.fillRect(px,0,cw,gt); c2.fillRect(px,gb,cw,H-gb);
+    c2.fillStyle='#1b2a4a'; c2.fillRect(px,gt-4,cw,4); c2.fillRect(px,gb,cw,4);
+    if(contour[k-1]==null){c2.fillRect(px,0,4,gt);c2.fillRect(px,gb,4,H-gb)}
+    if(contour[k+1]==null){c2.fillRect(px+cw-4,0,4,gt);c2.fillRect(px+cw-4,gb,4,H-gb)}
+  }
+  const by=y(g.bird), open=cur!=null; c2.lineWidth=3; c2.strokeStyle='#1b2a4a';
+  if(on&&Math.random()<.4)g.fx.push({x:bx-22,y:by,l:1});
+  g.fx=g.fx.filter(p=>p.l>0); c2.font='bold 26px system-ui';
+  g.fx.forEach(p=>{p.x-=2;p.y-=1.2;p.l-=.02;c2.globalAlpha=p.l;c2.fillStyle='#ff6b6b';c2.fillText('♪',p.x,p.y)}); c2.globalAlpha=1;
+  c2.save(); c2.translate(bx,by); c2.rotate(Math.max(-.6,Math.min(.6,-g.vy*.4)));
+  if(on){c2.fillStyle='#ffffffaa';c2.beginPath();c2.arc(0,0,34+4*Math.sin(t*20),0,7);c2.fill()}
+  c2.fillStyle='#ffd23f'; c2.beginPath(); c2.arc(0,0,22,0,7); c2.fill(); c2.stroke();
+  c2.fillStyle='#ff9f1c'; c2.beginPath(); c2.moveTo(18,-5); c2.lineTo(35,open?-9:-2); c2.lineTo(19,2); c2.closePath(); c2.fill(); c2.stroke();
+  if(open){c2.beginPath();c2.moveTo(19,5);c2.lineTo(33,13);c2.lineTo(17,11);c2.closePath();c2.fill();c2.stroke()}
+  c2.fillStyle='#fff'; c2.beginPath(); c2.arc(6,-8,7,0,7); c2.fill(); c2.stroke();
+  c2.fillStyle='#1b2a4a'; c2.beginPath(); c2.arc(8,-8,3,0,7); c2.fill();
+  c2.fillStyle='#ffe98a'; c2.beginPath(); c2.ellipse(-8,5,10,7,Math.sin(t*14)*.5,0,7); c2.fill(); c2.stroke();
+  c2.restore();
+  $('sc').textContent=(g.tot?Math.round(g.hit/g.tot*100):0)+'%'; $('cb').textContent=g.combo>10?'🔥 '+g.combo:'';
+  let h;
+  if(t<0)h='Siap… '+Math.ceil(-t);
+  else if(tgt==null)h='🎵 tunggu…';
+  else if(cur==null)h='🎤 ayo nyanyi!';
+  else{const d=tgt-cur; h=Math.abs(d)<=tol?'✅ pas banget!':d>0?'⬆️ naikin dikit → '+m2n(tgt):'⬇️ turunin dikit → '+m2n(tgt)}
+  $('hint').textContent=h;
+  if(t>Math.max(contour.length*HOP,inst?inst.duration:0)+.6){stop(true);return}
+  g.raf=requestAnimationFrame(loop);
+}
+
+// ---- Autotune (PSOLA) ----
+const wrap=d=>d-12*Math.round(d/12);
+async function autotune(x,sr,tr){
+  const H=Math.round(.02*sr),W=2048,N=Math.floor((x.length-W)/H),st=$('tune').value/100;
+  if(!st||N<2)return x;
+  const f0=new Float32Array(N);
+  for(let i=0;i<N;i++){const f=detect(x.subarray(i*H,i*H+W),sr);f0[i]=f?f2m(f):0;
+    if(i%200==0){$('busy').textContent='Menganalisis suara '+Math.round(i/N*50)+'%';await new Promise(r=>setTimeout(r))}}
+  const sm=f0.map((v,i)=>{if(!v)return 0;const w=[];for(let k=-2;k<=2;k++)if(f0[i+k])w.push(f0[i+k]);w.sort((a,b)=>a-b);return w[w.length>>1]});
+  const s=new Float32Array(N);
+  for(let i=0;i<N;i++){if(!sm[i])continue;const c=Math.round((i*H+W/2)/sr/HOP);let b=null;
+    for(let j=c-8;j<=c+8;j++){const m=contour[j];if(m==null)continue;const d=wrap(m+tr-sm[i]);if(b==null||Math.abs(d)<Math.abs(b))b=d}
+    s[i]=b==null?0:b*st}
+  const s2=s.map((v,i)=>sm[i]?(2*v+(s[i-1]||0)+(s[i+1]||0))/4:0);
+  const y=new Float32Array(x.length),wt=new Float32Array(x.length); let p=0,n=0;
+  while(p<x.length){
+    const i=Math.max(0,Math.min(N-1,Math.round((p-W/2)/H))),v=sm[i]>0;
+    const Ts=v?sr/(440*2**((sm[i]-69)/12)):.008*sr,Tt=Ts/(v?2**(s2[i]/12):1),L=Math.round(2*Ts),h=L>>1; let a=Math.round(p);
+    if(v){let bm=-9,bq=a;for(let q=Math.round(a-Ts/2);q<=a+Ts/2;q++)if(q>=0&&q<x.length&&x[q]>bm){bm=x[q];bq=q}a=bq}
+    for(let k=-h;k<h;k++){const si=a+k,oi=Math.round(p)+k;if(si<0||si>=x.length||oi<0||oi>=y.length)continue;
+      const w=.5-.5*Math.cos(2*Math.PI*(k+h)/L);y[oi]+=x[si]*w;wt[oi]+=w}
+    p+=Tt;
+    if(++n%3000==0){$('busy').textContent='Menyetel nada '+Math.round(50+p/x.length*50)+'%';await new Promise(r=>setTimeout(r))}
+  }
+  for(let i=0;i<y.length;i++)if(wt[i]>.15)y[i]/=wt[i];
+  return y;
+}
+// ---- end autotune ----
+function wav(x,sr){
+  const b=new DataView(new ArrayBuffer(44+x.length*2)),w=(o,t)=>[...t].forEach((c,i)=>b.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');b.setUint32(4,36+x.length*2,true);w(8,'WAVEfmt ');b.setUint32(16,16,true);b.setUint16(20,1,true);b.setUint16(22,1,true);
+  b.setUint32(24,sr,true);b.setUint32(28,sr*2,true);b.setUint16(32,2,true);b.setUint16(34,16,true);w(36,'data');b.setUint32(40,x.length*2,true);
+  for(let i=0;i<x.length;i++)b.setInt16(44+i*2,Math.max(-1,Math.min(1,x[i]))*32767,true);
+  return new Blob([b],{type:'audio/wav'});
+}
+async function process(blob,tr){
+  try{
+    $('busy').textContent='Membaca rekaman…';
+    const vb=await ctx.decodeAudioData(await blob.arrayBuffer());
+    last.raw=vb.getChannelData(0).slice(); last.sr=vb.sampleRate;
+    last.tune=await autotune(last.raw,last.sr,tr); await render();
+  }catch(e){$('busy').textContent='Gagal memproses: '+e.message}
+}
+async function render(){
+  if(!last||!last.tune)return;
+  $('busy').textContent='Menyiapkan hasil…'; await new Promise(r=>setTimeout(r));
+  const raw=document.querySelector('input[name=ver]:checked').value=='raw', v=raw?last.raw:last.tune, off=Math.round($('lag').value/1000*last.sr);
+  const N=Math.max(1,v.length-off), I=inst&&inst.getChannelData(0), J=inst&&inst.getChannelData(inst.numberOfChannels>1?1:0), out=new Float32Array(N);
+  for(let i=0;i<N;i++){let m=v[i+off]*1.2; if(I&&i<I.length)m+=.35*(I[i]+J[i]); out[i]=Math.tanh(m)}
+  last.blob=wav(out,last.sr); $('au').src=URL.createObjectURL(last.blob);
+  $('au').style.display=''; $('save').style.display=''; $('busy').textContent='';
+}
+document.querySelectorAll('input[name=ver]').forEach(r=>r.onchange=render);
+$('lag').oninput=()=>$('lagv').textContent=$('lag').value+'ms'; $('lag').onchange=render;
+$('tune').oninput=()=>$('tunev').textContent=$('tune').value+'%';
+$('inst').onclick=()=>$('ifile').click();
+$('ifile').onchange=async e=>{const f=e.target.files[0]; if(!f)return;
+  try{ctx=ctx||new AudioContext(); inst=await ctx.decodeAudioData(await f.arrayBuffer()); $('ist').textContent='🎹 '+f.name+' ('+Math.round(inst.duration)+' dtk)'}
+  catch(err){$('ist').textContent='Gagal baca instrumental: '+err.message}};
+</script></body></html>
